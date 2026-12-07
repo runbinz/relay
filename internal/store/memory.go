@@ -3,6 +3,7 @@ package store
 import (
 	"errors"
 	"relay/internal/job"
+	"sort"
 	"sync"
 )
 
@@ -54,4 +55,31 @@ func (s *MemoryStore) Get(id string) (job.Job, error) {
 		val.Payload = append([]byte(nil), val.Payload...)
 		return val, nil
 	}
+}
+
+// ordered list of job structs by CreatedAt
+func (s *MemoryStore) List() []job.Job {
+	jobList := make([]job.Job, 0)
+
+	// get read lock to read all the jobs
+	s.mu.RLock()
+	for _, storedJob := range s.jobs {
+		copiedJob := storedJob
+		copiedJob.Payload = append([]byte(nil), storedJob.Payload...)
+		jobList = append(jobList, copiedJob)
+	}
+	s.mu.RUnlock()
+
+	sort.Slice(jobList, func(i, j int) bool {
+		left := jobList[i]
+		right := jobList[j]
+
+		if !left.CreatedAt.Equal(right.CreatedAt) {
+			return left.CreatedAt.Before(right.CreatedAt)
+		}
+
+		return left.ID < right.ID
+	})
+
+	return jobList
 }

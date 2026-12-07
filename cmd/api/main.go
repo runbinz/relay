@@ -42,6 +42,15 @@ func main() {
 	}
 }
 
+func writeJSONError(w http.ResponseWriter, message string, code int) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+
+	if err := json.NewEncoder(w).Encode(map[string]string{"error": message}); err != nil {
+		log.Printf("encoding error response: %v", err)
+	}
+}
+
 // construct and return the router
 // this isolates the router when you call it for testing purposes
 func newHandler(s *store.MemoryStore) http.Handler {
@@ -62,13 +71,13 @@ func newHandler(s *store.MemoryStore) http.Handler {
 		var request createJobRequest
 
 		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
-			http.Error(w, "invalid JSON", http.StatusBadRequest)
+			writeJSONError(w, "invalid JSON", http.StatusBadRequest)
 			return
 		}
 
 		id, err := newID()
 		if err != nil {
-			http.Error(w, "could not generate job ID", http.StatusInternalServerError)
+			writeJSONError(w, "could not generate job ID", http.StatusInternalServerError)
 			return
 		}
 
@@ -84,7 +93,7 @@ func newHandler(s *store.MemoryStore) http.Handler {
 		}
 
 		if err := s.Create(createdJob); err != nil {
-			http.Error(w, "could not store job", http.StatusInternalServerError)
+			writeJSONError(w, "could not store job", http.StatusInternalServerError)
 			return
 		}
 
@@ -103,10 +112,10 @@ func newHandler(s *store.MemoryStore) http.Handler {
 
 		if err != nil {
 			if errors.Is(err, store.ErrNotFound) {
-				http.Error(w, "job not found", http.StatusNotFound)
+				writeJSONError(w, "job not found", http.StatusNotFound)
 				return
 			}
-			http.Error(w, "could not retrieve job", http.StatusInternalServerError)
+			writeJSONError(w, "could not retrieve job", http.StatusInternalServerError)
 			return
 		}
 
@@ -116,6 +125,17 @@ func newHandler(s *store.MemoryStore) http.Handler {
 
 		if err := json.NewEncoder(w).Encode(found); err != nil {
 			log.Printf("encoding found job: %v", err)
+		}
+	})
+
+	mux.HandleFunc("GET /jobs", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+
+		jobs := s.List()
+		err := json.NewEncoder(w).Encode(jobs)
+
+		if err != nil {
+			log.Printf("encoding jobs error: %v", err)
 		}
 	})
 
