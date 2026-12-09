@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"relay/internal/job"
 	"relay/internal/store"
+	"strings"
 	"time"
 )
 
@@ -72,6 +73,16 @@ func newHandler(s *store.MemoryStore) http.Handler {
 
 		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
 			writeJSONError(w, "invalid JSON", http.StatusBadRequest)
+			return
+		}
+
+		if strings.TrimSpace(request.Type) == "" {
+			writeJSONError(w, "type is required", http.StatusBadRequest)
+			return
+		}
+
+		if request.Payload == nil || string(request.Payload) == "null" {
+			writeJSONError(w, "payload is required", http.StatusBadRequest)
 			return
 		}
 

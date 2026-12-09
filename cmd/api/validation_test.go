@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"relay/internal/job"
 	"relay/internal/store"
 )
 
@@ -36,6 +37,26 @@ func TestRequiredJobFields(t *testing.T) {
 			if got := len(s.List()); got != 0 {
 				t.Errorf("stored %d jobs, want zero", got)
 			}
+		})
+	}
+}
+
+func TestCreateAcceptsNonNullPayloads(t *testing.T) {
+	for _, payload := range []string{`{}`, `[]`, `""`, `"null"`, `0`, `false`} {
+		t.Run(payload, func(t *testing.T) {
+			body := `{"type":"example","payload":` + payload + `}`
+			req := httptest.NewRequest(http.MethodPost, "/jobs", strings.NewReader(body))
+			req.Header.Set("Content-Type", "application/json")
+			rec := httptest.NewRecorder()
+			newHandler(store.NewMemoryStore()).ServeHTTP(rec, req)
+			if rec.Code != http.StatusCreated {
+				t.Fatalf("status = %d, want 201; body = %s", rec.Code, rec.Body.String())
+			}
+			var created job.Job
+			if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
+				t.Fatal(err)
+			}
+			assertJSONEquivalent(t, created.Payload, json.RawMessage(payload))
 		})
 	}
 }
